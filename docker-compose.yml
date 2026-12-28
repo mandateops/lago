@@ -4,7 +4,7 @@ volumes:
   lago_storage_data:
 
 x-postgres-image: &postgres-image
-  image: ghcr.io/getlago/postgres-partman:20261215-r3660@sha256:fff5006d763d2a2b36cf8187738a50e3644a607c005af860f8665fb31a740944
+  image: ghcr.io/getlago/postgres-partman:20261228-r4430@sha256:1bb0e4b6291b00b315f2693f70e9e99bed896973356a2c3f092a635533035bb2
 x-redis-image: &redis-image
   image: redis:7-alpine
 x-backend-image: &backend-image

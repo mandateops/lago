@@ -25,17 +25,7 @@ x-lago-env: &lago-env
 
 services:
   db:
-    build:
-      context: .
-      dockerfile: Dockerfile.db
-    command:
-      - postgres
-      - -c
-      - shared_preload_libraries=pg_partman_bgw
-      - -c
-      - pg_partman_bgw.dbname=lago
-      - -c
-      - pg_partman_bgw.role=lago
+    image: postgres@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93
     environment:
       POSTGRES_DB: lago
       POSTGRES_USER: lago
@@ -71,6 +61,7 @@ services:
       - |
         set -euo pipefail
         export LAGO_RSA_PRIVATE_KEY="$$(ruby -ropenssl -rbase64 -e 'print Base64.strict_encode64(OpenSSL::PKey::RSA.new(2048).to_pem)')"
+        sed -i '/CREATE EXTENSION IF NOT EXISTS pg_partman/d' /app/db/structure.sql
         ./scripts/migrate.sh
         if [ -n "$${STRIPE_SECRET_KEY:-}" ]; then
           bundle exec rails runner '

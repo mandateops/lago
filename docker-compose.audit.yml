@@ -66,10 +66,46 @@ services:
         if [ -n "$${STRIPE_SECRET_KEY:-}" ]; then
           bundle exec rails runner '
             org = Organization.first!
+            be = org.billing_entities.first!
             p = PaymentProviders::StripeProvider.find_or_initialize_by(organization_id: org.id, code: "stripe-audit")
             p.name = "Stripe Audit"
             p.secret_key = ENV.fetch("STRIPE_SECRET_KEY")
             p.save!
+
+            %w[inv_retry cn_retry].each do |suffix|
+              ext_id = "cust_audit_#{suffix}"
+              c = Customer.find_or_create_by!(organization_id: org.id, external_id: ext_id) do |rec|
+                rec.name = "Audit Customer #{suffix}"
+                rec.email = "audit-#{suffix}@example.com"
+                rec.currency = "USD"
+                rec.billing_entity_id = be.id
+              end
+              sc_res = ::Stripe::Customer.create(
+                { name: c.name, email: c.email },
+                { api_key: p.secret_key }
+              )
+              ppc = PaymentProviderCustomers::StripeCustomer.find_or_initialize_by(
+                customer_id: c.id,
+                payment_provider_id: p.id
+              )
+              ppc.provider_customer_id = sc_res.id
+              ppc.sync_with_provider = true
+              ppc.provider_payment_methods = ["card"]
+              ppc.payment_method_id = "pm_card_visa"
+              ppc.save!
+
+              PaymentMethod.find_or_create_by!(
+                organization_id: org.id,
+                customer_id: c.id,
+                payment_provider_id: p.id,
+                payment_provider_customer_id: ppc.id,
+                provider_method_id: "pm_card_visa"
+              ) do |pm|
+                pm.provider_method_type = "card"
+                pm.is_default = true
+                pm.details = { brand: "visa", last4: "4242" }
+              end
+            end
           '
         fi
         exec ./scripts/start.api.sh

@@ -115,33 +115,10 @@ async function setupCustomerAndAddon(app: string, suffix: string, amountCents: n
   }
 
   const customerExtId = `cust_audit_${suffix}`;
-  const customer = await lagoReq(app, "POST", "/api/v1/customers", {
-    customer: {
-      external_id: customerExtId,
-      name: `Audit Customer ${suffix}`,
-      email: `audit-${suffix}@example.com`,
-      currency: "USD",
-      billing_configuration: {
-        payment_provider: "stripe",
-        payment_provider_code: "stripe-audit",
-        sync: true,
-        sync_with_provider: true,
-      },
-    },
-  });
-  if (customer.status !== 200) {
-    throw new Error(`create customer failed: ${JSON.stringify(customer)}`);
-  }
-
-  // Wait briefly for Stripe customer sync if async
-  for (let i = 0; i < 20; i++) {
-    const check = await lagoReq(app, "GET", `/api/v1/customers/${customerExtId}`);
-    if (check.body?.customer?.billing_configuration?.provider_customer_id) {
-      return { addonCode, customerExtId, customer: check.body.customer };
-    }
-    await new Promise((r) => setTimeout(r, 500));
-  }
   const latest = await lagoReq(app, "GET", `/api/v1/customers/${customerExtId}`);
+  if (latest.status !== 200) {
+    throw new Error(`get seeded customer failed: ${JSON.stringify(latest)}`);
+  }
   return { addonCode, customerExtId, customer: latest.body?.customer };
 }
 

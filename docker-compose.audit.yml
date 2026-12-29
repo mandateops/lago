@@ -80,7 +80,6 @@ services:
                 rec.currency = "USD"
                 rec.billing_entity_id = be.id
                 rec.payment_provider = "stripe"
-                rec.payment_provider_id = p.id
               end
               sc_res = ::Stripe::Customer.create(
                 { name: c.name, email: c.email },

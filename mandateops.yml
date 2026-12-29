@@ -1,2 +1,2 @@
-compose: docker-compose.audit.yml
+stack: docker-compose.audit.yml
 suite: cd audit && bun install --frozen-lockfile && bun test lago-stripe.test.ts

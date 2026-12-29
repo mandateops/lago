@@ -1,0 +1,109 @@
+networks:
+  default: {}
+
+x-lago-env: &lago-env
+  DATABASE_URL: postgresql://lago:lago@db:5432/lago?search_path=public
+  REDIS_URL: redis://redis:6379
+  LAGO_REDIS_CACHE_URL: redis://redis:6379
+  RAILS_ENV: production
+  RAILS_LOG_TO_STDOUT: "true"
+  SECRET_KEY_BASE: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+  LAGO_ENCRYPTION_PRIMARY_KEY: "lago_audit_primary_key_000000001"
+  LAGO_ENCRYPTION_DETERMINISTIC_KEY: "lago_audit_determin_key_00000001"
+  LAGO_ENCRYPTION_KEY_DERIVATION_SALT: "lago_audit_derivation_salt_00001"
+  LAGO_API_URL: "http://api:3000"
+  LAGO_FRONT_URL: "http://localhost"
+  LAGO_DISABLE_SEGMENT: "true"
+  LAGO_DISABLE_PDF_GENERATION: "true"
+  LAGO_DISABLE_SIGNUP: "true"
+  LAGO_CREATE_ORG: "true"
+  LAGO_ORG_NAME: "Lago Audit Org"
+  LAGO_ORG_USER_EMAIL: "audit@example.com"
+  LAGO_ORG_USER_PASSWORD: "AuditPassword123!"
+  LAGO_ORG_API_KEY: "lago_audit_api_key_synthetic_001"
+  LAGO_CHECKOUT_AUTO_PAYMENT_DELAY_SECONDS: "0"
+
+services:
+  db:
+    image: postgres@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93
+    environment:
+      POSTGRES_DB: lago
+      POSTGRES_USER: lago
+      POSTGRES_PASSWORD: lago
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U lago -d lago -h 127.0.0.1 -p 5432"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+    networks: [default]
+
+  redis:
+    image: redis@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+    networks: [default]
+
+  api:
+    image: getlago/api@sha256:5791c67c305f0cf58ea7a562528a6e51183461f8d066afcf762dbe4a33b388d2
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      <<: *lago-env
+    command:
+      - /bin/bash
+      - -lc
+      - |
+        set -euo pipefail
+        export LAGO_RSA_PRIVATE_KEY="$$(openssl genrsa 2048 2>/dev/null | base64 -w0)"
+        ./scripts/migrate.sh
+        if [ -n "$${STRIPE_SECRET_KEY:-}" ]; then
+          bundle exec rails runner '
+            org = Organization.first!
+            p = PaymentProviders::StripeProvider.find_or_initialize_by(organization_id: org.id, code: "stripe-audit")
+            p.name = "Stripe Audit"
+            p.secret_key = ENV.fetch("STRIPE_SECRET_KEY")
+            p.save!
+          '
+        fi
+        exec ./scripts/start.api.sh
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:3000/health || exit 1"]
+      interval: 3s
+      timeout: 5s
+      retries: 60
+      start_period: 30s
+    ports:
+      - "3000:3000"
+    networks: [default]
+
+  api-worker:
+    image: getlago/api@sha256:5791c67c305f0cf58ea7a562528a6e51183461f8d066afcf762dbe4a33b388d2
+    depends_on:
+      api:
+        condition: service_healthy
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      <<: *lago-env
+    command:
+      - /bin/bash
+      - -lc
+      - |
+        set -euo pipefail
+        export LAGO_RSA_PRIVATE_KEY="$$(openssl genrsa 2048 2>/dev/null | base64 -w0)"
+        exec ./scripts/start.worker.sh
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8080 || exit 1"]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+      start_period: 15s
+    networks: [default]

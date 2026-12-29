@@ -60,7 +60,7 @@ services:
       - -lc
       - |
         set -euo pipefail
-        export LAGO_RSA_PRIVATE_KEY="$$(openssl genrsa 2048 2>/dev/null | base64 -w0)"
+        export LAGO_RSA_PRIVATE_KEY="$$(ruby -ropenssl -rbase64 -e 'print Base64.strict_encode64(OpenSSL::PKey::RSA.new(2048).to_pem)')"
         ./scripts/migrate.sh
         if [ -n "$${STRIPE_SECRET_KEY:-}" ]; then
           bundle exec rails runner '
@@ -98,7 +98,7 @@ services:
       - -lc
       - |
         set -euo pipefail
-        export LAGO_RSA_PRIVATE_KEY="$$(openssl genrsa 2048 2>/dev/null | base64 -w0)"
+        export LAGO_RSA_PRIVATE_KEY="$$(ruby -ropenssl -rbase64 -e 'print Base64.strict_encode64(OpenSSL::PKey::RSA.new(2048).to_pem)')"
         exec ./scripts/start.worker.sh
     healthcheck:
       test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8080 || exit 1"]

@@ -10,3 +10,5 @@
 /extra/ssl/nginx*
 /traefik/certs/*
 /deploy/letsencrypt
+audit/node_modules/
+audit/runs/
